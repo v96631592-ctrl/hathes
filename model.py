@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import random
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Self
+
 
 
 Context = tuple[str | None, ...]
@@ -93,3 +95,41 @@ class TextModel:
                 {token: count for token, count in entry["next"]}
             )
         return model
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Train or run a local text model.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    train_parser = commands.add_parser("train", help="train on a UTF-8 text file")
+    train_parser.add_argument("corpus", type=Path)
+    train_parser.add_argument("--output", type=Path, default=Path("my-model.json"))
+    train_parser.add_argument("--order", type=int, default=4)
+
+    generate_parser = commands.add_parser("generate", help="generate from a saved model")
+    generate_parser.add_argument("model", type=Path)
+    generate_parser.add_argument("--prompt", default="")
+    generate_parser.add_argument("--max-chars", type=int, default=200)
+    generate_parser.add_argument("--seed", type=int)
+
+    args = parser.parse_args()
+    if args.command == "train":
+        model = TextModel(order=args.order)
+        model.train(args.corpus.read_text(encoding="utf-8"))
+        model.save(args.output)
+        print(f"Trained model saved to {args.output}")
+        return 0
+
+    model = TextModel.load(args.model)
+    print(
+        model.generate(
+            prompt=args.prompt,
+            max_chars=args.max_chars,
+            seed=args.seed,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
