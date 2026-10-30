@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import torch as trainer
 import json
 import random
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Self
-
 
 
 Context = tuple[str | None, ...]
@@ -97,6 +97,184 @@ class TextModel:
         return model
 
 
+class NextValueModel(nn.Module):
+    """A small neural network that predicts the next value in a sequence."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.linear = nn.Linear(1, 1)
+
+    def forward(self, values: Tensor) -> Tensor:
+        return self.linear(values)
+
+
+def train_next_value_model(
+    values: Sequence[float] | np.ndarray | None = None,
+    epochs: int = 1000,
+    learning_rate: float = 0.01,
+) -> tuple[NextValueModel, float]:
+    """Train on adjacent numeric pairs, such as 1 -> 2 and 2 -> 3."""
+    values = X if values is None else values
+    if len(values) < 2:
+        raise ValueError("training data must contain at least two numbers")
+    if epochs < 1:
+        raise ValueError("epochs must be at least 1")
+    if learning_rate <= 0 or not math.isfinite(learning_rate):
+        raise ValueError("learning_rate must be a positive finite number")
+    numeric_values = np.asarray(values, dtype=np.float32)
+    if not np.isfinite(numeric_values).all():
+        raise ValueError("training data must contain only finite numbers")
+
+    inputs = trainer.tensor(numeric_values[:-1]).reshape(-1, 1)
+    targets = trainer.tensor(numeric_values[1:]).reshape(-1, 1)
+    model = NextValueModel()
+    optimizer = trainer.optim.Adam(model.parameters(), lr=learning_rate)
+    loss_function = nn.MSELoss()
+
+    model.train()
+    for _ in range(epochs):
+        optimizer.zero_grad()
+        predictions = model(inputs)
+        loss = loss_function(predictions, targets)
+        loss.backward()
+        optimizer.step()
+
+    return model, float(loss.item())
+
+
+def save_next_value_model(model: NextValueModel, path: str | Path) -> None:
+    trainer.save(model.state_dict(), path)
+
+
+def load_next_value_model(path: str | Path) -> NextValueModel:
+    model = NextValueModel()
+    state = trainer.load(path, map_location="cpu", weights_only=True)
+    model.load_state_dict(state)
+    model.eval()
+    return model
+
+
+def predict_next_value(model: NextValueModel, value: float) -> float:
+    model.eval()
+    with trainer.no_grad():
+        prediction = model(trainer.tensor([[value]], dtype=trainer.float32))
+    return float(prediction.item())
+
+
+class NumberTextModel(nn.Module):
+    """Classify a known numeric ID into one of its learned text responses."""
+
+    def __init__(self, number_count: int, response_count: int) -> None:
+        super().__init__()
+        self.embedding = nn.Embedding(number_count, 16)
+        self.output = nn.Linear(16, response_count)
+
+    def forward(self, number_ids: Tensor) -> Tensor:
+        return self.output(self.embedding(number_ids))
+
+
+def train_number_text_model(
+    examples: Sequence[tuple[int, str]] | None = None,
+    epochs: int = 500,
+    learning_rate: float = 0.03,
+) -> tuple[NumberTextModel, dict[str, list[int] | list[str]], float]:
+    """Train a lookup-style classifier from numeric IDs to text responses."""
+    examples = NUMBER_TEXT_EXAMPLES if examples is None else examples
+    if not examples:
+        raise ValueError("training examples must not be empty")
+    if epochs < 1:
+        raise ValueError("epochs must be at least 1")
+    if learning_rate <= 0 or not math.isfinite(learning_rate):
+        raise ValueError("learning_rate must be a positive finite number")
+
+    frame = pd.DataFrame(examples, columns=["number", "response"])
+    if frame.isna().any().any():
+        raise ValueError("training examples must not contain missing values")
+    if not all(
+        isinstance(number, (int, np.integer))
+        and not isinstance(number, (bool, np.bool_))
+        and isinstance(response, str)
+        and response.strip()
+        for number, response in frame.itertuples(index=False, name=None)
+    ):
+        raise ValueError("examples must contain integer numbers and non-empty text")
+    if frame.groupby("number")["response"].nunique().gt(1).any():
+        raise ValueError("each number must have exactly one response")
+
+    numbers = sorted(int(number) for number in frame["number"].unique())
+    responses = sorted(str(response) for response in frame["response"].unique())
+    number_ids = {number: index for index, number in enumerate(numbers)}
+    response_ids = {response: index for index, response in enumerate(responses)}
+    number_to_response = dict(
+        (int(number), str(response))
+        for number, response in frame.itertuples(index=False, name=None)
+    )
+    inputs = trainer.tensor(
+        [number_ids[number] for number in numbers],
+        dtype=trainer.long,
+    )
+    targets = trainer.tensor(
+        [response_ids[number_to_response[number]] for number in numbers],
+        dtype=trainer.long,
+    )
+
+    trainer.manual_seed(0)
+    model = NumberTextModel(len(numbers), len(responses))
+    optimizer = trainer.optim.Adam(model.parameters(), lr=learning_rate)
+    loss_function = nn.CrossEntropyLoss()
+    model.train()
+    for _ in range(epochs):
+        optimizer.zero_grad()
+        loss = loss_function(model(inputs), targets)
+        loss.backward()
+        optimizer.step()
+
+    metadata: dict[str, list[int] | list[str]] = {
+        "numbers": numbers,
+        "responses": responses,
+    }
+    return model, metadata, float(loss.item())
+
+
+def save_number_text_model(
+    model: NumberTextModel,
+    metadata: dict[str, list[int] | list[str]],
+    path: str | Path,
+) -> None:
+    trainer.save({"state_dict": model.state_dict(), "metadata": metadata}, path)
+
+
+def load_number_text_model(
+    path: str | Path,
+) -> tuple[NumberTextModel, dict[str, list[int] | list[str]]]:
+    saved = trainer.load(path, map_location="cpu", weights_only=True)
+    metadata = saved["metadata"]
+    numbers = metadata["numbers"]
+    responses = metadata["responses"]
+    model = NumberTextModel(len(numbers), len(responses))
+    model.load_state_dict(saved["state_dict"])
+    model.eval()
+    return model, metadata
+
+
+def predict_text_for_number(
+    model: NumberTextModel,
+    metadata: dict[str, list[int] | list[str]],
+    number: int,
+) -> str:
+    numbers = metadata["numbers"]
+    responses = metadata["responses"]
+    if number not in numbers:
+        raise ValueError(f"number {number} was not included in the training data")
+
+    model.eval()
+    number_id = numbers.index(number)
+    with trainer.no_grad():
+        prediction = model(trainer.tensor([number_id], dtype=trainer.long))
+    response_id = int(prediction.argmax(dim=1).item())
+    return str(responses[response_id])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train or run a local text model.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -106,11 +284,37 @@ def main() -> int:
     train_parser.add_argument("--output", type=Path, default=Path("my-model.json"))
     train_parser.add_argument("--order", type=int, default=4)
 
-    generate_parser = commands.add_parser("generate", help="generate from a saved model")
-    generate_parser.add_argument("model", type=Path)
-    generate_parser.add_argument("--prompt", default="")
-    generate_parser.add_argument("--max-chars", type=int, default=200)
-    generate_parser.add_argument("--seed", type=int)
+    generate_text = commands.add_parser("generate", help="generate character text")
+    generate_text.add_argument("model", type=Path)
+    generate_text.add_argument("--prompt", default="")
+    generate_text.add_argument("--max-chars", type=int, default=200)
+    generate_text.add_argument("--seed", type=int)
+
+    train_numbers = commands.add_parser(
+        "train-numbers", help="train the numeric next-value model on X"
+    )
+    train_numbers.add_argument("--output", type=Path, default=Path("next-number.pt"))
+    train_numbers.add_argument("--epochs", type=int, default=1000)
+
+    predict_number = commands.add_parser(
+        "predict-number", help="predict the next numeric value"
+    )
+    predict_number.add_argument("model", type=Path)
+    predict_number.add_argument("value", type=float)
+
+    train_mappings = commands.add_parser(
+        "train-mappings", help="train the number-to-text demo mappings"
+    )
+    train_mappings.add_argument(
+        "--output", type=Path, default=Path("number-text-model.pt")
+    )
+    train_mappings.add_argument("--epochs", type=int, default=500)
+
+    predict_text = commands.add_parser(
+        "predict-text", help="predict text for a number seen during training"
+    )
+    predict_text.add_argument("model", type=Path)
+    predict_text.add_argument("number", type=int)
 
     args = parser.parse_args()
     if args.command == "train":
