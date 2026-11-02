@@ -1,0 +1,7 @@
+Hathes model facts
+
+The numeric PyTorch model learns from the sequence 1 through 10. It predicts the next value from an input number. For input 10, the expected next value is 11.
+
+The number-to-text demo includes the mapping 890657 -> Hello. It also includes 12345 -> Hi, 54321 -> Goodbye, and 112233 -> How are you? These are demonstration mappings, not general knowledge.
+
+The local RAG command searches Markdown and plain-text files in the knowledge directory. It returns matching source passages and does not send questions over the internet.
