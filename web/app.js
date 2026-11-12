@@ -1,4 +1,14 @@
 const form = document.querySelector("#chat-form");
+const appShell = document.querySelector("#app-shell");
+const authScreen = document.querySelector("#auth-screen");
+const authForm = document.querySelector("#auth-form");
+const authLoading = document.querySelector("#auth-loading");
+const authTitle = document.querySelector("#auth-title");
+const authCopy = document.querySelector("#auth-copy");
+const authUsername = document.querySelector("#auth-username");
+const authPassword = document.querySelector("#auth-password");
+const authError = document.querySelector("#auth-error");
+const authSubmit = document.querySelector("#auth-submit");
 const input = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
 const messageList = document.querySelector("#message-list");
@@ -14,6 +24,11 @@ const mobileHistoryButton = document.querySelector("#mobile-history");
 const historyDialog = document.querySelector("#history-dialog");
 const mobileHistoryList = document.querySelector("#mobile-chat-history");
 const closeHistoryButton = document.querySelector("#close-history");
+const accountUsername = document.querySelector("#account-username");
+const logoutButtons = [
+  document.querySelector("#logout-button"),
+  document.querySelector("#mobile-logout"),
+];
 const newChatButtons = [
   document.querySelector("#new-chat"),
   document.querySelector("#mobile-new-chat"),
@@ -22,15 +37,17 @@ const newChatButtons = [
 const CHAT_STORAGE_KEY = "hathes.conversations.v1";
 const ACTIVE_CHAT_STORAGE_KEY = "hathes.activeConversation.v1";
 const history = [];
-let conversations = loadConversations();
+let conversations = [];
 let activeConversationId = null;
+let isAuthenticated = false;
+let conversationSaveQueue = Promise.resolve();
 let isSending = false;
 let isUploading = false;
 let speechRequestId = 0;
 let voiceRecognition = null;
 let isListening = false;
 
-function loadConversations() {
+function loadLegacyConversations() {
   try {
     const stored = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]");
     if (!Array.isArray(stored)) return [];
@@ -76,14 +93,31 @@ function saveConversations() {
   try {
     conversations.sort((first, second) => second.updatedAt - first.updatedAt);
     conversations = conversations.slice(0, 40);
-    localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(conversations));
-    errorBanner.hidden = true;
   } catch {
-    errorBanner.textContent =
-      "This conversation couldn't be saved in this browser. Check available site storage.";
+    errorBanner.textContent = "Could not prepare this conversation to save.";
     errorBanner.hidden = false;
+    return;
   }
   renderConversationLists();
+  const conversation = getActiveConversation();
+  if (!isAuthenticated || !conversation) return;
+
+  const snapshot = JSON.stringify(conversation);
+  conversationSaveQueue = conversationSaveQueue.then(async () => {
+    const response = await authenticatedFetch("/api/chats", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation: JSON.parse(snapshot) }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not save this conversation.");
+    errorBanner.hidden = true;
+  }).catch((error) => {
+    errorBanner.textContent = error instanceof Error
+      ? error.message
+      : "Could not save this conversation.";
+    errorBanner.hidden = false;
+  });
 }
 
 function renderConversationLists() {
@@ -142,7 +176,22 @@ function getActiveConversation() {
   );
 }
 
-function deleteConversation(conversationId) {
+async function deleteConversation(conversationId) {
+  try {
+    const response = await authenticatedFetch(
+      `/api/chats/${encodeURIComponent(conversationId)}`,
+      { method: "DELETE" },
+    );
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not delete this conversation.");
+  } catch (error) {
+    errorBanner.textContent = error instanceof Error
+      ? error.message
+      : "Could not delete this conversation.";
+    errorBanner.hidden = false;
+    return;
+  }
+
   conversations = conversations.filter(
     (conversation) => conversation.id !== conversationId,
   );
@@ -154,7 +203,7 @@ function deleteConversation(conversationId) {
     uploadStatus.textContent = "";
     welcome.hidden = false;
   }
-  saveConversations();
+  renderConversationLists();
 }
 
 function persistMessage(message) {
@@ -173,6 +222,179 @@ function updateFileStatus(sources) {
   uploadStatus.textContent = files.length
     ? `Files used in this answer: ${files.join(", ")}`
     : "No uploaded files were used in this answer.";
+}
+
+function showAuthentication({ setupRequired, error = "" }) {
+  isAuthenticated = false;
+  appShell.hidden = true;
+  authScreen.hidden = false;
+  authLoading.hidden = true;
+  authForm.hidden = false;
+  authTitle.textContent = setupRequired ? "Create your account" : "Welcome back";
+  authCopy.textContent = setupRequired
+    ? "Create a local account to start chatting. You’ll use it to return to your saved conversations."
+    : "Sign in to continue to your saved conversations.";
+  authSubmit.textContent = setupRequired ? "Create account" : "Sign in";
+  authPassword.autocomplete = setupRequired ? "new-password" : "current-password";
+  authError.textContent = error;
+  authError.hidden = !error;
+  authPassword.value = "";
+  conversations = [];
+  activeConversationId = null;
+  history.length = 0;
+  messageList.replaceChildren();
+  renderConversationLists();
+}
+
+function showAuthenticatedApp(username) {
+  isAuthenticated = true;
+  authScreen.hidden = true;
+  appShell.hidden = false;
+  accountUsername.textContent = username;
+}
+
+async function authenticatedFetch(url, options = {}) {
+  const response = await fetch(url, options);
+  if (response.status === 401) {
+    showAuthentication({
+      setupRequired: false,
+      error: "Your session expired. Sign in again to continue.",
+    });
+  }
+  return response;
+}
+
+async function migrateLegacyConversations() {
+  const legacyConversations = loadLegacyConversations();
+  for (const conversation of legacyConversations) {
+    const response = await authenticatedFetch("/api/chats", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not move old chats into your account.");
+    }
+  }
+  if (legacyConversations.length) {
+    localStorage.removeItem(CHAT_STORAGE_KEY);
+  }
+}
+
+async function loadServerConversations() {
+  const response = await authenticatedFetch("/api/chats");
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Could not load your saved chats.");
+  if (!Array.isArray(result.conversations)) {
+    throw new Error("The saved chat list returned an invalid response.");
+  }
+  conversations = result.conversations;
+  renderConversationLists();
+
+  const rememberedId = loadActiveConversationId();
+  const selected = conversations.find((item) => item.id === rememberedId)
+    || conversations[0];
+  if (selected) openConversation(selected.id);
+  else resetChat();
+}
+
+async function showAuthenticatedAndLoad(username) {
+  showAuthenticatedApp(username);
+  try {
+    await migrateLegacyConversations();
+  } catch (error) {
+    errorBanner.textContent = error instanceof Error
+      ? error.message
+      : "Could not move older chats into your account.";
+    errorBanner.hidden = false;
+  }
+  try {
+    await loadServerConversations();
+  } catch (error) {
+    errorBanner.textContent = error instanceof Error
+      ? error.message
+      : "Could not load your saved chats.";
+    errorBanner.hidden = false;
+  }
+}
+
+async function checkAuthentication() {
+  try {
+    const response = await fetch("/api/auth/status");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not check your account.");
+    if (result.authenticated && typeof result.username === "string") {
+      await showAuthenticatedAndLoad(result.username);
+      return;
+    }
+    showAuthentication({
+      setupRequired: Boolean(result.setup_required),
+      error: result.setup_required
+        ? ""
+        : "Your session expired. Sign in again to continue.",
+    });
+  } catch (error) {
+    showAuthentication({
+      setupRequired: false,
+      error: error instanceof Error
+        ? error.message
+        : "Could not connect to the local Hathes app.",
+    });
+  }
+}
+
+async function submitAuthentication(event) {
+  event.preventDefault();
+  authError.hidden = true;
+  authSubmit.disabled = true;
+  const action = authTitle.textContent === "Create your account"
+    ? "signup"
+    : "login";
+
+  try {
+    const response = await fetch(`/api/auth/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: authUsername.value.trim(),
+        password: authPassword.value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not sign in.");
+    authPassword.value = "";
+    await showAuthenticatedAndLoad(result.username);
+  } catch (error) {
+    authError.textContent = error instanceof Error
+      ? error.message
+      : "Could not sign in to the local Hathes app.";
+    authError.hidden = false;
+  } finally {
+    authSubmit.disabled = false;
+  }
+}
+
+async function signOut() {
+  try {
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok && response.status !== 401) {
+      const result = await response.json();
+      throw new Error(result.error || "Could not sign out.");
+    }
+    showAuthentication({ setupRequired: false });
+    authUsername.value = "";
+    authUsername.focus();
+  } catch (error) {
+    errorBanner.textContent = error instanceof Error
+      ? error.message
+      : "Could not sign out.";
+    errorBanner.hidden = false;
+  }
 }
 
 function setListening(listening) {
@@ -539,7 +761,7 @@ async function uploadSelectedFiles(files) {
 
   try {
     const encodedFiles = await Promise.all(files.map(encodeFile));
-    const response = await fetch("/api/files", {
+    const response = await authenticatedFetch("/api/files", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ files: encodedFiles }),
@@ -580,7 +802,7 @@ async function sendMessage(rawMessage) {
   showTyping();
 
   try {
-    const response = await fetch("/api/chat", {
+    const response = await authenticatedFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -630,7 +852,9 @@ async function sendMessage(rawMessage) {
       ? error.message
       : "Could not reach Hathes. Check that the local app is still running.";
     errorBanner.hidden = false;
-    const failureMessage = "I couldn't complete that answer. Please try again.";
+    const failureMessage = error instanceof Error
+      ? error.message
+      : "Could not reach Hathes. Check that the local app is still running.";
     appendMessage("assistant", failureMessage);
     persistMessage({
       role: "assistant",
@@ -666,6 +890,9 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   sendMessage(input.value);
 });
+
+authForm.addEventListener("submit", submitAuthentication);
+logoutButtons.forEach((button) => button.addEventListener("click", signOut));
 
 input.addEventListener("input", () => {
   input.style.height = "auto";
@@ -705,12 +932,4 @@ document.addEventListener("keydown", (event) => {
 });
 
 renderConversationLists();
-const rememberedConversationId = loadActiveConversationId();
-if (rememberedConversationId !== "new" && conversations.length) {
-  const rememberedConversation = conversations.find(
-    (conversation) => conversation.id === rememberedConversationId,
-  );
-  openConversation(
-    rememberedConversation?.id || conversations[0].id,
-  );
-}
+checkAuthentication();

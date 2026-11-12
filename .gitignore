@@ -5,4 +5,5 @@ __pycache__/
 # Keep private uploads and generated model files out of source control.
 knowledge/uploads/*
 !knowledge/uploads/README.md
+knowledge/.hathes.sqlite3*
 *.pt

@@ -98,14 +98,21 @@ browser support and may be processed by that browser's recognition service.
 If voice typing is unavailable in the VS Code preview, open the app in Chrome
 or Edge, allow microphone access, and ensure the browser can connect to its
 speech-recognition service. After each answer, the app shows which uploaded
-files were cited. Recent conversations are saved in this browser, appear in
-the sidebar, and reopen with their previous messages so you can continue. Chat
-history is local to this browser and is not synced between devices. Only
-conversations made after chat history is enabled are saved. Web search is
-always enabled for multi-word questions in the
-browser app, and those questions are sent to Bing. The app displays this in the
-composer; there is no toggle.
-To choose another port, knowledge folder, model, or Ollama URL, pass `--port`,
+files were cited. On the first visit, create the app's single local account;
+later visits stay signed in until two days without activity. After that,
+sign in again to see all saved conversations. Chats and the password hash are
+stored in a local SQLite database, with the password hashed and session cookie
+kept HttpOnly. Choose any non-empty password up to 1,024 characters; there is
+no minimum-length or complexity requirement. There is no password-reset flow,
+so keep the password safe.
+This single-account setup is for a private local app, not for sharing a public
+site with separate users. Web search is always enabled for multi-word
+questions in the browser app, and those questions are sent to Bing. The app
+displays this in the composer; there is no toggle.
+
+The database defaults to `knowledge/.hathes.sqlite3`. To place it on another
+persistent location, set `HATHES_DATABASE` or pass `--database`. To choose a
+port, knowledge folder, model, or Ollama URL, pass `--port`,
 `--knowledge-dir`, `--ollama-model`, or `--ollama-url`. The server binds to
 `127.0.0.1` by default, keeping the app on this machine.
 
@@ -127,9 +134,10 @@ Ollama server to the public internet. `OLLAMA_MODEL` defaults to
 setting environment variables, redeploy the service.
 
 The Render web service needs outbound internet access for model requests,
-Bing search, and dictionary lookups. Uploaded files are stored on the
-Blueprint's persistent disk under `/var/data/knowledge/uploads`. Browser chat
-history stays in each user's browser and is not shared across browsers.
+Bing search, and dictionary lookups. Uploaded files and the local account/chat
+database are stored on the Blueprint's persistent disk under
+`/var/data/knowledge`. The app currently supports one shared local account, so
+do not expose it as a multi-user public service.
 
 The RAG assistant retrieves evidence from your supported local documents and
 Bing search, then asks a local Ollama language model to write a conversational

@@ -26,6 +26,23 @@ button, textarea { font: inherit; }
 button { color: inherit; }
 
 .app-shell { display: flex; min-height: 100vh; }
+.app-shell[hidden], .auth-screen[hidden], .auth-form[hidden] { display: none; }
+.auth-screen { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 34%, #f1efff 0, #fbfbfd 48%, #fbfbfd 76%); }
+.auth-card { width: min(100%, 410px); padding: 34px; border: 1px solid #e8e8f0; border-radius: 20px; background: #fff; box-shadow: 0 18px 60px #29294f0d; }
+.auth-brand { margin-bottom: 34px; color: var(--ink); }
+.auth-loading { color: #77798d; font-size: 13px; text-align: center; }
+.auth-form { display: grid; gap: 10px; }
+.auth-eyebrow { color: #8983bf; font-size: 9px; font-weight: 700; letter-spacing: 1.5px; }
+.auth-form h1 { margin: 4px 0 0; font-size: 30px; letter-spacing: -1.3px; }
+.auth-copy { margin: 0 0 12px; color: #85889c; font-size: 12px; line-height: 1.7; }
+.auth-form label { margin-top: 5px; color: #51536a; font-size: 11px; font-weight: 600; }
+.auth-form input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid #e3e3ed; border-radius: 9px; color: var(--ink); background: white; font: inherit; font-size: 12px; }
+.auth-form input:focus { border-color: #bdb6f1; outline: 3px solid #7164dd18; }
+.auth-error { margin: 2px 0; color: #994d52; font-size: 11px; line-height: 1.5; }
+.auth-submit { height: 42px; margin-top: 7px; border: 0; border-radius: 9px; color: #fff; background: var(--purple); cursor: pointer; font-size: 12px; font-weight: 600; }
+.auth-submit:hover { background: var(--purple-dark); }
+.auth-submit:disabled { opacity: .6; cursor: wait; }
+.auth-footnote { margin: 10px 0 0; color: #9294a6; font-size: 10px; line-height: 1.6; }
 
 .sidebar {
   position: fixed;
@@ -102,6 +119,11 @@ button { color: inherit; }
 .profile { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 14px 3px 1px; border-top: 1px solid #3a3b54; }
 .avatar { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 11px; color: #3a356e; background: #d7d2ff; font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-size: 13px; font-weight: 800; }
 .profile-menu { margin-left: auto; color: #aaaac0; letter-spacing: 2px; }
+.profile-identity { min-width: 0; overflow: hidden; }
+.profile-identity strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-signout { margin-left: auto; padding: 6px 8px; border: 1px solid #484963; border-radius: 7px; color: #c9c9dc; background: transparent; cursor: pointer; font-size: 9px; }
+.profile-signout:hover { color: #fff; border-color: #7771ba; }
+.mobile-signout { display: none; }
 
 .main-panel { display: flex; width: calc(100% - 258px); min-height: 100vh; flex-direction: column; margin-left: 258px; background: radial-gradient(ellipse at 50% 34%, #f6f5ff 0, #fbfbfd 42%, #fbfbfd 72%); }
 .topbar { display: flex; height: 68px; flex: 0 0 auto; align-items: center; justify-content: flex-end; padding: 0 38px; border-bottom: 1px solid #eeeff4; }
@@ -234,6 +256,7 @@ a.source-chip:hover { border-color: #c9c4f1; color: #6254d0; }
   .model-badge { height: 30px; gap: 6px; padding: 0 8px; font-size: 9px; }
   .model-name, .badge-divider, .model-badge > svg { display: none; }
   .mobile-history, .mobile-new-chat { display: grid; width: 32px; height: 32px; flex: 0 0 auto; padding: 6px; border: 1px solid #e8e8f0; border-radius: 9px; background: white; }
+  .mobile-signout { display: inline-flex; height: 32px; flex: 0 0 auto; align-items: center; padding: 0 8px; border: 1px solid #e8e8f0; border-radius: 9px; color: #51536a; background: white; cursor: pointer; font-size: 9px; }
   .mobile-history { margin-left: auto; }
   .mobile-history svg, .mobile-new-chat svg { width: 18px; height: 18px; }
   .history-dialog .history-delete { display: inline; }

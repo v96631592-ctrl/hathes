@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import tempfile
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
+from account_store import (
+    SESSION_COOKIE_NAME,
+    SESSION_INACTIVITY_SECONDS,
+    AccountError,
+    AccountExistsError,
+    AccountStore,
+    InvalidCredentialsError,
+)
 from document_reader import (
     MAX_FILE_BYTES,
     SUPPORTED_EXTENSIONS,
@@ -190,9 +199,13 @@ class ChatService:
         top_k: int,
         ollama_model: str,
         ollama_url: str,
+        database_path: Path | None = None,
     ) -> None:
         self.knowledge_dir = knowledge_dir
         self.knowledge_dir.mkdir(parents=True, exist_ok=True)
+        self.account_store = AccountStore(
+            database_path or self.knowledge_dir / ".hathes.sqlite3"
+        )
         self.knowledge_base = LocalKnowledgeBase(knowledge_dir)
         self._knowledge_signature = self._get_knowledge_signature()
         self.top_k = top_k
@@ -431,21 +444,109 @@ def make_handler(service: ChatService) -> type[BaseHTTPRequestHandler]:
     class AppHandler(BaseHTTPRequestHandler):
         server_version = "HathesApp/1.0"
 
-        def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        def _session_token(self) -> str | None:
+            cookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie", ""))
+            except CookieError:
+                return None
+            morsel = cookie.get(SESSION_COOKIE_NAME)
+            return morsel.value if morsel else None
+
+        def _session_cookie(self, token: str, *, clear: bool = False) -> str:
+            max_age = 0 if clear else SESSION_INACTIVITY_SECONDS
+            cookie = (
+                f"{SESSION_COOKIE_NAME}={token}; Path=/; HttpOnly; "
+                f"SameSite=Strict; Max-Age={max_age}"
+            )
+            forwarded_protocol = self.headers.get("X-Forwarded-Proto", "")
+            if forwarded_protocol.split(",", 1)[0].strip().casefold() == "https":
+                cookie += "; Secure"
+            return cookie
+
+        def _send_json(
+            self,
+            status: int,
+            payload: dict[str, Any],
+            *,
+            set_cookie: str | None = None,
+        ) -> None:
             body = json.dumps(payload).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            cookie = set_cookie or getattr(self, "_renewed_session_cookie", None)
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(body)
+
+        def _require_authentication(self) -> bool:
+            token = self._session_token()
+            username = service.account_store.authenticate(token)
+            if username is None:
+                self._send_json(401, {"error": "Sign in to continue."})
+                return False
+            assert token is not None
+            self._renewed_session_cookie = self._session_cookie(
+                token
+            )
+            return True
+
+        def _read_json_request(self) -> dict[str, Any] | None:
+            if self.headers.get_content_type() != "application/json":
+                self._send_json(415, {"error": "Send the request as JSON."})
+                return None
+            try:
+                request_length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"error": "Invalid request length."})
+                return None
+            if request_length < 1 or request_length > MAX_REQUEST_BYTES:
+                self._send_json(413, {"error": "Request is empty or too large."})
+                return None
+            try:
+                request_data = json.loads(self.rfile.read(request_length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send_json(400, {"error": "Request body must be valid JSON."})
+                return None
+            if not isinstance(request_data, dict):
+                self._send_json(400, {"error": "Request body must be a JSON object."})
+                return None
+            return request_data
 
         def do_GET(self) -> None:
             if self.path == "/api/health":
                 self._send_json(200, {"ok": True})
                 return
+            if self.path == "/api/auth/status":
+                token = self._session_token()
+                username = service.account_store.authenticate(token)
+                response = {
+                    "authenticated": username is not None,
+                    "setup_required": not service.account_store.has_account(),
+                    "username": username,
+                }
+                cookie = None
+                if username is not None and token is not None:
+                    cookie = self._session_cookie(token)
+                elif token is not None:
+                    cookie = self._session_cookie("", clear=True)
+                self._send_json(200, response, set_cookie=cookie)
+                return
+            if self.path == "/api/chats":
+                if not self._require_authentication():
+                    return
+                self._send_json(
+                    200,
+                    {"conversations": service.account_store.list_conversations()},
+                )
+                return
             if self.path == "/api/files":
+                if not self._require_authentication():
+                    return
                 self._send_json(200, {"files": service.list_uploaded_files()})
                 return
 
@@ -471,36 +572,84 @@ def make_handler(service: ChatService) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(body)
 
         def do_POST(self) -> None:
-            if self.path not in {"/api/chat", "/api/files"}:
+            public_paths = {"/api/auth/signup", "/api/auth/login"}
+            protected_paths = {"/api/auth/logout", "/api/chat", "/api/chats", "/api/files"}
+            if self.path not in public_paths | protected_paths:
                 self._send_json(404, {"error": "Not found."})
                 return
-            if self.headers.get_content_type() != "application/json":
-                self._send_json(415, {"error": "Send the request as JSON."})
+            if self.path in protected_paths and not self._require_authentication():
+                return
+            request_data = self._read_json_request()
+            if request_data is None:
                 return
             try:
-                request_length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                self._send_json(400, {"error": "Invalid request length."})
-                return
-            if request_length < 1 or request_length > MAX_REQUEST_BYTES:
-                self._send_json(413, {"error": "Request is empty or too large."})
-                return
-            try:
-                request_data = json.loads(self.rfile.read(request_length))
-                if not isinstance(request_data, dict):
-                    raise ValueError("Request body must be a JSON object.")
-                if self.path == "/api/files":
+                if self.path == "/api/auth/signup":
+                    username, token = service.account_store.create_account(
+                        request_data.get("username"),
+                        request_data.get("password"),
+                    )
+                    self._send_json(
+                        201,
+                        {"username": username},
+                        set_cookie=self._session_cookie(token),
+                    )
+                    return
+                if self.path == "/api/auth/login":
+                    username, token = service.account_store.login(
+                        request_data.get("username"),
+                        request_data.get("password"),
+                    )
+                    self._send_json(
+                        200,
+                        {"username": username},
+                        set_cookie=self._session_cookie(token),
+                    )
+                    return
+                if self.path == "/api/auth/logout":
+                    service.account_store.logout(self._session_token())
+                    self._send_json(
+                        200,
+                        {"ok": True},
+                        set_cookie=self._session_cookie("", clear=True),
+                    )
+                    return
+                if self.path == "/api/chats":
+                    service.account_store.save_conversation(
+                        request_data.get("conversation")
+                    )
+                    response = {"ok": True}
+                elif self.path == "/api/files":
                     service.add_uploaded_files(request_data.get("files"))
                     response = {"files": service.list_uploaded_files()}
                 else:
                     response = service.answer(request_data)
-            except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as error:
+            except AccountExistsError as error:
+                self._send_json(409, {"error": str(error)})
+                return
+            except InvalidCredentialsError as error:
+                self._send_json(401, {"error": str(error)})
+                return
+            except (AccountError, ValueError) as error:
                 self._send_json(400, {"error": str(error)})
                 return
             except (RuntimeError, URLError) as error:
                 self._send_json(503, {"error": str(error)})
                 return
             self._send_json(201 if self.path == "/api/files" else 200, response)
+
+        def do_DELETE(self) -> None:
+            if not self.path.startswith("/api/chats/"):
+                self._send_json(404, {"error": "Not found."})
+                return
+            if not self._require_authentication():
+                return
+            conversation_id = self.path.removeprefix("/api/chats/")
+            try:
+                service.account_store.delete_conversation(conversation_id)
+            except AccountError as error:
+                self._send_json(400, {"error": str(error)})
+                return
+            self._send_json(200, {"ok": True})
 
         def log_message(self, format: str, *args: object) -> None:
             print(f"[hathes] {self.address_string()} - {format % args}")
@@ -516,6 +665,14 @@ def main() -> int:
         "--knowledge-dir",
         type=Path,
         default=Path(os.environ.get("KNOWLEDGE_DIR", ROOT / "knowledge")),
+    )
+    parser.add_argument(
+        "--database",
+        type=Path,
+        default=Path(os.environ["HATHES_DATABASE"])
+        if os.environ.get("HATHES_DATABASE")
+        else None,
+        help="SQLite account/chat database (defaults to .hathes.sqlite3 in the knowledge folder).",
     )
     parser.add_argument("--top-k", type=int, default=3)
     parser.add_argument(
@@ -537,6 +694,7 @@ def main() -> int:
         top_k=args.top_k,
         ollama_model=args.ollama_model,
         ollama_url=args.ollama_url,
+        database_path=args.database,
     )
     server = ThreadingHTTPServer((args.host, args.port), make_handler(service))
     print(f"Hathes is ready at http://{args.host}:{args.port}")
