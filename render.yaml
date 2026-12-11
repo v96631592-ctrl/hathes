@@ -15,6 +15,8 @@ services:
         value: 0.0.0.0
       - key: KNOWLEDGE_DIR
         value: /var/data/knowledge
+      - key: HATHES_DATABASE
+        value: /var/data/knowledge/.hathes.sqlite3
       - key: OLLAMA_MODEL
         value: qwen2.5:0.5b
       - key: OLLAMA_URL

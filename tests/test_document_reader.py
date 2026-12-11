@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from openpyxl import Workbook
 
+from account_store import AccountStore
 from app import ChatService
 from document_reader import extract_document_text
 
@@ -148,6 +149,86 @@ class DocumentReaderTests(unittest.TestCase):
             self.assertEqual(
                 result["sources"],
                 [{"label": "uploads/sales.csv", "kind": "file", "url": None}],
+            )
+
+    def test_uploaded_documents_are_private_to_their_account(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            knowledge_dir = Path(temporary_directory) / "knowledge"
+            knowledge_dir.mkdir()
+            service = ChatService(knowledge_dir, 3, "qwen2.5:0.5b", "http://localhost")
+            _, first_token = service.account_store.create_account("first_user", "first")
+            _, second_token = service.account_store.create_account("second_user", "second")
+            first_account_id = service.account_store.authenticate_account(first_token)[0]
+            second_account_id = service.account_store.authenticate_account(second_token)[0]
+            service.add_uploaded_files(
+                [
+                    {
+                        "name": "private.txt",
+                        "content": base64.b64encode(
+                            b"The privateword belongs only to the first user."
+                        ).decode("ascii"),
+                    }
+                ],
+                first_account_id,
+            )
+            self.assertEqual(service.list_uploaded_files(first_account_id), ["private.txt"])
+            self.assertEqual(service.list_uploaded_files(second_account_id), [])
+
+            captured: dict[str, object] = {}
+
+            class Answerer:
+                model = "qwen2.5:0.5b"
+
+                def answer(self, question, passages, web_results, history):
+                    captured["sources"] = [passage.source for passage in passages]
+                    return "Done.", captured["sources"]
+
+            service.answerer = Answerer()
+            service.answer(
+                {"message": "What is the privateword?", "web_search": False},
+                first_account_id,
+            )
+            self.assertIn("uploads/private.txt", captured["sources"])
+
+            service.answer(
+                {"message": "What is the privateword?", "web_search": False},
+                second_account_id,
+            )
+            self.assertEqual(captured["sources"], [])
+
+    def test_legacy_uploads_move_to_first_account_on_startup(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            knowledge_dir = Path(temporary_directory) / "knowledge"
+            uploads_dir = knowledge_dir / "uploads"
+            uploads_dir.mkdir(parents=True)
+            (uploads_dir / "legacy.txt").write_text(
+                "Only the original account should see legacyword.",
+                encoding="utf-8",
+            )
+            database_path = knowledge_dir / ".hathes.sqlite3"
+            AccountStore(database_path).create_account("first_user", "password")
+            service = ChatService(
+                knowledge_dir,
+                3,
+                "qwen2.5:0.5b",
+                "http://localhost",
+                database_path,
+            )
+
+            self.assertEqual(service.list_uploaded_files(1), ["legacy.txt"])
+            self.assertEqual(service.list_uploaded_files(2), [])
+            self.assertIn(
+                "uploads/legacy.txt",
+                [
+                    passage.source
+                    for passage in service._refresh_account_knowledge_base(1).search(
+                        "legacyword"
+                    )
+                ],
+            )
+            self.assertEqual(
+                service._refresh_account_knowledge_base(2).search("legacyword"),
+                [],
             )
 
     def test_later_upload_is_searchable_by_a_single_word(self) -> None:

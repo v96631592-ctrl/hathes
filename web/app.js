@@ -1,14 +1,38 @@
 const form = document.querySelector("#chat-form");
 const appShell = document.querySelector("#app-shell");
+const landingPage = document.querySelector("#landing-page");
+const landingNotice = document.querySelector("#landing-notice");
+const landingAuthButtons = document.querySelectorAll(".landing-page [data-auth-mode]");
 const authScreen = document.querySelector("#auth-screen");
+const authBackButton = document.querySelector("#auth-back");
+const authSwitchButton = document.querySelector("#auth-switch");
 const authForm = document.querySelector("#auth-form");
 const authLoading = document.querySelector("#auth-loading");
 const authTitle = document.querySelector("#auth-title");
 const authCopy = document.querySelector("#auth-copy");
 const authUsername = document.querySelector("#auth-username");
+const authUsernameLabel = document.querySelector("#auth-username-label");
+const authInvitationFields = document.querySelector("#auth-invitation-fields");
+const authEmail = document.querySelector("#auth-email");
+const authInvitationCodeField = document.querySelector("#auth-invitation-code-field");
+const authInvitationCode = document.querySelector("#auth-invitation-code");
 const authPassword = document.querySelector("#auth-password");
+const authPasswordLabel = document.querySelector('label[for="auth-password"]');
 const authError = document.querySelector("#auth-error");
 const authSubmit = document.querySelector("#auth-submit");
+const adminDashboardButton = document.querySelector("#admin-dashboard-button");
+const adminDashboard = document.querySelector("#admin-dashboard");
+const adminDashboardBack = document.querySelector("#admin-dashboard-back");
+const adminDashboardError = document.querySelector("#admin-dashboard-error");
+const chatWorkspace = document.querySelector("#chat-workspace");
+const adminInviteForm = document.querySelector("#admin-invite-form");
+const adminInviteEmail = document.querySelector("#admin-invite-email");
+const adminInviteResult = document.querySelector("#admin-invite-result");
+const adminInviteError = document.querySelector("#admin-invite-error");
+const adminInvitationList = document.querySelector("#admin-invitation-list");
+const adminMemberList = document.querySelector("#admin-member-list");
+const adminMemberStatus = document.querySelector("#admin-member-status");
+const adminMemberError = document.querySelector("#admin-member-error");
 const input = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
 const messageList = document.querySelector("#message-list");
@@ -19,6 +43,7 @@ const fileInput = document.querySelector("#file-input");
 const uploadStatus = document.querySelector("#upload-status");
 const speechStatus = document.querySelector("#speech-status");
 const voiceInputButton = document.querySelector("#voice-input");
+const stopSpeakingButton = document.querySelector("#stop-speaking");
 const historyList = document.querySelector("#chat-history");
 const mobileHistoryButton = document.querySelector("#mobile-history");
 const historyDialog = document.querySelector("#history-dialog");
@@ -36,10 +61,38 @@ const newChatButtons = [
 
 const CHAT_STORAGE_KEY = "hathes.conversations.v1";
 const ACTIVE_CHAT_STORAGE_KEY = "hathes.activeConversation.v1";
+const CODE_FILENAME_BY_LANGUAGE = {
+  bash: "script.sh",
+  c: "main.c",
+  "c#": "Program.cs",
+  "c++": "main.cpp",
+  css: "styles.css",
+  go: "main.go",
+  html: "index.html",
+  java: "Main.java",
+  javascript: "index.js",
+  js: "index.js",
+  json: "data.json",
+  kotlin: "Main.kt",
+  php: "index.php",
+  python: "main.py",
+  py: "main.py",
+  ruby: "main.rb",
+  rust: "main.rs",
+  sh: "script.sh",
+  sql: "query.sql",
+  swift: "main.swift",
+  typescript: "index.ts",
+  ts: "index.ts",
+};
 const history = [];
 let conversations = [];
 let activeConversationId = null;
 let isAuthenticated = false;
+let isAdmin = false;
+let setupRequired = false;
+let invitation = null;
+let authMode = "login";
 let conversationSaveQueue = Promise.resolve();
 let isSending = false;
 let isUploading = false;
@@ -92,7 +145,6 @@ function rememberActiveConversation(conversationId) {
 function saveConversations() {
   try {
     conversations.sort((first, second) => second.updatedAt - first.updatedAt);
-    conversations = conversations.slice(0, 40);
   } catch {
     errorBanner.textContent = "Could not prepare this conversation to save.";
     errorBanner.hidden = false;
@@ -210,7 +262,6 @@ function persistMessage(message) {
   const conversation = getActiveConversation();
   if (!conversation) return;
   conversation.messages.push(message);
-  conversation.messages = conversation.messages.slice(-80);
   conversation.updatedAt = Date.now();
   saveConversations();
 }
@@ -224,20 +275,55 @@ function updateFileStatus(sources) {
     : "No uploaded files were used in this answer.";
 }
 
-function showAuthentication({ setupRequired, error = "" }) {
+function showLanding(error = "") {
+  landingPage.hidden = false;
+  authScreen.hidden = true;
+  appShell.hidden = true;
+  adminDashboard.hidden = true;
+  chatWorkspace.hidden = false;
+  landingNotice.textContent = error;
+  landingNotice.hidden = !error;
+}
+
+function openAuthentication(requestedMode) {
+  const mode = requestedMode === "signup" ? "signup" : "login";
+  showAuthentication({ mode });
+}
+
+function showAuthentication({ mode = "login", error = "" }) {
   isAuthenticated = false;
+  isAdmin = false;
+  adminDashboardButton.hidden = true;
+  authMode = mode;
+  landingPage.hidden = true;
   appShell.hidden = true;
   authScreen.hidden = false;
   authLoading.hidden = true;
   authForm.hidden = false;
-  authTitle.textContent = setupRequired ? "Create your account" : "Welcome back";
-  authCopy.textContent = setupRequired
-    ? "Create a local account to start chatting. You’ll use it to return to your saved conversations."
+  const isSignup = mode === "signup";
+  authTitle.textContent = isSignup ? "Create your account" : "Welcome back";
+  authCopy.textContent = isSignup
+    ? setupRequired
+      ? "Set up the site owner account. You can invite people after signing in."
+      : "Enter the invited email and one-time code shared by the site admin."
     : "Sign in to continue to your saved conversations.";
-  authSubmit.textContent = setupRequired ? "Create account" : "Sign in";
-  authPassword.autocomplete = setupRequired ? "new-password" : "current-password";
+  authUsernameLabel.textContent = isSignup ? "Your name" : "Name or email";
+  authPasswordLabel.textContent = isSignup ? "Make a password" : "Password";
+  authUsername.autocomplete = isSignup ? "name" : "username";
+  authInvitationFields.hidden = !isSignup;
+  authEmail.required = isSignup;
+  authInvitationCodeField.hidden = !isSignup || setupRequired;
+  authInvitationCode.required = isSignup && !setupRequired;
+  authSubmit.textContent = isSignup ? "Create account" : "Sign in";
+  authPassword.autocomplete = isSignup ? "new-password" : "current-password";
+  authSwitchButton.textContent = isSignup
+    ? "Already have an account? Sign in"
+    : "Have an invitation code? Create an account";
+  authSwitchButton.dataset.authMode = isSignup ? "login" : "signup";
   authError.textContent = error;
   authError.hidden = !error;
+  authEmail.value = isSignup ? invitation?.email || "" : "";
+  authInvitationCode.value = isSignup ? invitation?.code || "" : "";
   authPassword.value = "";
   conversations = [];
   activeConversationId = null;
@@ -246,10 +332,17 @@ function showAuthentication({ setupRequired, error = "" }) {
   renderConversationLists();
 }
 
-function showAuthenticatedApp(username) {
+function showAuthenticatedApp(username, admin = false) {
   isAuthenticated = true;
+  isAdmin = admin;
+  authMode = "login";
+  landingPage.hidden = true;
   authScreen.hidden = true;
   appShell.hidden = false;
+  adminDashboard.hidden = true;
+  chatWorkspace.hidden = false;
+  adminDashboardButton.hidden = !isAdmin;
+  adminDashboardButton.textContent = "Admin dashboard";
   accountUsername.textContent = username;
 }
 
@@ -257,7 +350,7 @@ async function authenticatedFetch(url, options = {}) {
   const response = await fetch(url, options);
   if (response.status === 401) {
     showAuthentication({
-      setupRequired: false,
+      mode: "login",
       error: "Your session expired. Sign in again to continue.",
     });
   }
@@ -299,8 +392,8 @@ async function loadServerConversations() {
   else resetChat();
 }
 
-async function showAuthenticatedAndLoad(username) {
-  showAuthenticatedApp(username);
+async function showAuthenticatedAndLoad(username, admin = false) {
+  showAuthenticatedApp(username, admin);
   try {
     await migrateLegacyConversations();
   } catch (error) {
@@ -324,23 +417,39 @@ async function checkAuthentication() {
     const response = await fetch("/api/auth/status");
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not check your account.");
+    setupRequired = Boolean(result.setup_required);
+    invitation = null;
     if (result.authenticated && typeof result.username === "string") {
-      await showAuthenticatedAndLoad(result.username);
+      await showAuthenticatedAndLoad(result.username, result.is_admin === true);
       return;
     }
-    showAuthentication({
-      setupRequired: Boolean(result.setup_required),
-      error: result.setup_required
-        ? ""
-        : "Your session expired. Sign in again to continue.",
-    });
+    let landingError = "";
+    if (!setupRequired) {
+      const invitationParams = new URLSearchParams(window.location.hash.slice(1));
+      const email = invitationParams.get("email");
+      const code = invitationParams.get("code");
+      if (invitationParams.get("invite") === "1" && email && code) {
+        const invitationResponse = await fetch("/api/auth/invitation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, invitation_code: code }),
+        });
+        const invitationResult = await invitationResponse.json();
+        if (!invitationResponse.ok) {
+          throw new Error(invitationResult.error || "Could not verify the invitation.");
+        }
+        if (invitationResult.valid === true) {
+          invitation = { email, code };
+        } else {
+          landingError = "This invitation link is invalid or has expired. Ask the site admin for a new one.";
+        }
+      }
+    }
+    showLanding(landingError);
   } catch (error) {
-    showAuthentication({
-      setupRequired: false,
-      error: error instanceof Error
-        ? error.message
-        : "Could not connect to the local Hathes app.",
-    });
+    showLanding(error instanceof Error
+      ? error.message
+      : "Could not connect to the local Hathes app.");
   }
 }
 
@@ -348,23 +457,31 @@ async function submitAuthentication(event) {
   event.preventDefault();
   authError.hidden = true;
   authSubmit.disabled = true;
-  const action = authTitle.textContent === "Create your account"
-    ? "signup"
-    : "login";
+  const action = authMode;
 
   try {
+    const body = {
+      username: authUsername.value.trim(),
+      password: authPassword.value,
+    };
+    if (action === "signup") {
+      body.email = authEmail.value.trim();
+      body.invitation_code = authInvitationCode.value.trim();
+    }
     const response = await fetch(`/api/auth/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: authUsername.value.trim(),
-        password: authPassword.value,
-      }),
+      body: JSON.stringify(body),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not sign in.");
     authPassword.value = "";
-    await showAuthenticatedAndLoad(result.username);
+    if (action === "signup") {
+      setupRequired = false;
+      invitation = null;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    await showAuthenticatedAndLoad(result.username, result.is_admin === true);
   } catch (error) {
     authError.textContent = error instanceof Error
       ? error.message
@@ -372,6 +489,221 @@ async function submitAuthentication(event) {
     authError.hidden = false;
   } finally {
     authSubmit.disabled = false;
+  }
+}
+
+function setMetric(id, value) {
+  const metric = document.querySelector(id);
+  metric.textContent = Number.isFinite(Number(value))
+    ? Number(value).toLocaleString()
+    : "—";
+}
+
+function showAdminError(message) {
+  adminDashboardError.textContent = message;
+  adminDashboardError.hidden = !message;
+}
+
+async function loadAdminDashboard() {
+  showAdminError("");
+  const response = await authenticatedFetch("/api/admin/dashboard");
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.error || "Could not load the admin dashboard.");
+  }
+  setMetric("#metric-visitors", result.visitors);
+  setMetric("#metric-visitors-today", result.visitors_today);
+  setMetric("#metric-page-views", result.page_views);
+  setMetric("#metric-page-views-today", result.page_views_today);
+  setMetric("#metric-accounts", result.accounts);
+  renderAdminMembers(result.members);
+  renderAdminInvitations(result.invitations);
+}
+
+function renderAdminMembers(members) {
+  adminMemberList.replaceChildren();
+  if (!Array.isArray(members) || members.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "admin-empty-invitations";
+    empty.textContent = "No accounts yet.";
+    adminMemberList.append(empty);
+    return;
+  }
+
+  members.forEach((member) => {
+    const row = document.createElement("div");
+    row.className = "admin-member";
+    const identity = document.createElement("div");
+    identity.className = "admin-member-identity";
+    identity.textContent = member.email
+      ? `${member.username} · ${member.email}`
+      : member.username;
+    const role = document.createElement("small");
+    role.className = "admin-member-role";
+    role.textContent = member.is_admin ? "Administrator" : "Member";
+    identity.append(role);
+    row.append(identity);
+
+    if (!member.is_admin) {
+      const grantButton = document.createElement("button");
+      grantButton.className = "admin-grant-admin";
+      grantButton.type = "button";
+      grantButton.textContent = "Grant admin";
+      grantButton.addEventListener("click", () => {
+        grantAdminAccess(member, grantButton);
+      });
+      row.append(grantButton);
+    }
+    adminMemberList.append(row);
+  });
+}
+
+function renderAdminInvitations(invitations) {
+  adminInvitationList.replaceChildren();
+  if (!Array.isArray(invitations) || invitations.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "admin-empty-invitations";
+    empty.textContent = "No pending invitations.";
+    adminInvitationList.append(empty);
+    return;
+  }
+
+  invitations.forEach((invitation) => {
+    const row = document.createElement("div");
+    row.className = "admin-invitation";
+    const identity = document.createElement("div");
+    identity.className = "admin-invitation-email";
+    identity.append(document.createTextNode(invitation.email));
+    const date = document.createElement("small");
+    date.className = "admin-invitation-date";
+    date.textContent = `Invited ${new Date(
+      Number(invitation.created_at) * 1000,
+    ).toLocaleString()}`;
+    identity.append(date);
+
+    const removeButton = document.createElement("button");
+    removeButton.className = "admin-remove-invitation";
+    removeButton.type = "button";
+    removeButton.textContent = "Remove";
+    removeButton.addEventListener("click", () => {
+      removeAdminInvitation(invitation.email);
+    });
+    row.append(identity, removeButton);
+    adminInvitationList.append(row);
+  });
+}
+
+async function grantAdminAccess(member, button) {
+  if (!window.confirm(
+    `Give ${member.username} admin access? They will be able to manage invitations and view site traffic.`,
+  )) return;
+  adminMemberError.hidden = true;
+  adminMemberStatus.hidden = true;
+  button.disabled = true;
+  try {
+    const response = await authenticatedFetch("/api/admin/members/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account_id: member.id }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not grant administrator access.");
+    }
+    adminMemberStatus.textContent =
+      `Admin access granted to ${member.username}. Ask them to refresh the website to see the dashboard.`;
+    adminMemberStatus.hidden = false;
+    await loadAdminDashboard();
+  } catch (error) {
+    adminMemberError.textContent = error instanceof Error
+      ? error.message
+      : "Could not grant administrator access.";
+    adminMemberError.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function openAdminDashboard() {
+  if (!isAdmin) return;
+  const opening = adminDashboard.hidden;
+  adminDashboard.hidden = !opening;
+  chatWorkspace.hidden = opening;
+  adminDashboardButton.textContent = opening
+    ? "Back to chats"
+    : "Admin dashboard";
+  if (!opening) return;
+  try {
+    await loadAdminDashboard();
+  } catch (error) {
+    showAdminError(error instanceof Error
+      ? error.message
+      : "Could not load the admin dashboard.");
+  }
+}
+
+async function submitAdminInvitation(event) {
+  event.preventDefault();
+  adminInviteError.hidden = true;
+  adminInviteResult.hidden = true;
+  const submitButton = adminInviteForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  try {
+    const response = await authenticatedFetch("/api/admin/invitations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: adminInviteEmail.value.trim() }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not create the invitation.");
+    }
+    const invitationUrl = new URL("/", window.location.origin);
+    invitationUrl.hash = new URLSearchParams({
+      invite: "1",
+      email: result.email,
+      code: result.code,
+    }).toString();
+    const invitationLink = document.createElement("a");
+    invitationLink.href = invitationUrl.toString();
+    invitationLink.textContent = invitationUrl.toString();
+    adminInviteResult.replaceChildren(
+      document.createTextNode(
+        `Invitation created for ${result.email}. Share this private link with them: `,
+      ),
+      invitationLink,
+    );
+    adminInviteResult.hidden = false;
+    adminInviteForm.reset();
+    await loadAdminDashboard();
+  } catch (error) {
+    adminInviteError.textContent = error instanceof Error
+      ? error.message
+      : "Could not create the invitation.";
+    adminInviteError.hidden = false;
+  } finally {
+    submitButton.disabled = false;
+  }
+}
+
+async function removeAdminInvitation(email) {
+  adminInviteError.hidden = true;
+  try {
+    const response = await authenticatedFetch("/api/admin/invitations", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "Could not remove the invitation.");
+    }
+    await loadAdminDashboard();
+  } catch (error) {
+    adminInviteError.textContent = error instanceof Error
+      ? error.message
+      : "Could not remove the invitation.";
+    adminInviteError.hidden = false;
   }
 }
 
@@ -386,9 +718,9 @@ async function signOut() {
       const result = await response.json();
       throw new Error(result.error || "Could not sign out.");
     }
-    showAuthentication({ setupRequired: false });
+    showLanding();
     authUsername.value = "";
-    authUsername.focus();
+    document.querySelector('[data-auth-mode="login"]')?.focus();
   } catch (error) {
     errorBanner.textContent = error instanceof Error
       ? error.message
@@ -485,6 +817,7 @@ function startVoiceInput() {
 }
 
 function stopSpeaking() {
+  stopSpeakingButton.hidden = true;
   if ("speechSynthesis" in window) {
     speechRequestId += 1;
     window.speechSynthesis.cancel();
@@ -525,6 +858,14 @@ function chooseSpeechVoice(voices) {
   return { voice: fallbackVoice, isGoogle: false };
 }
 
+function getSpokenAnswer(text) {
+  return text
+    .replace(/^[ \t]*\d+[.)][ \t]+/gm, "")
+    .replace(/[`*_#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 async function speakAnswer(text) {
   if (
     typeof window.speechSynthesis?.speak !== "function"
@@ -554,12 +895,17 @@ async function speakAnswer(text) {
       speechStatus.hidden = true;
     }
 
-    const utterance = new window.SpeechSynthesisUtterance(
-      text.replace(/[`*_#]/g, "").replace(/\s+/g, " ").trim(),
-    );
+    const utterance = new window.SpeechSynthesisUtterance(getSpokenAnswer(text));
     utterance.lang = navigator.language || "en-US";
     if (voice) utterance.voice = voice;
+    utterance.onstart = () => {
+      if (requestId === speechRequestId) stopSpeakingButton.hidden = false;
+    };
+    utterance.onend = () => {
+      if (requestId === speechRequestId) stopSpeakingButton.hidden = true;
+    };
     utterance.onerror = (event) => {
+      if (requestId === speechRequestId) stopSpeakingButton.hidden = true;
       if (event.error !== "canceled" && event.error !== "interrupted") {
         speechStatus.textContent =
           "Your answer is shown above, but this device could not read it aloud.";
@@ -568,6 +914,7 @@ async function speakAnswer(text) {
     };
     synthesis.speak(utterance);
   } catch {
+    stopSpeakingButton.hidden = true;
     speechStatus.textContent =
       "Your answer is shown above, but this device could not read it aloud.";
     speechStatus.hidden = false;
@@ -582,6 +929,7 @@ function appendMessage(
     sources = [],
     wordCode = null,
     wordBreakdown = null,
+    imageSvg = null,
   } = {},
 ) {
   const article = document.createElement("article");
@@ -611,8 +959,28 @@ function appendMessage(
 
   const message = document.createElement("div");
   message.className = "message-text";
-  message.textContent = text;
+  appendFormattedMessageText(message, text);
   content.append(message);
+
+  if (
+    role === "assistant"
+    && typeof imageSvg === "string"
+    && imageSvg.trimStart().startsWith("<svg")
+    && imageSvg.length <= 60_000
+  ) {
+    const imageUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(imageSvg)}`;
+    const figure = document.createElement("figure");
+    figure.className = "generated-image";
+    const image = document.createElement("img");
+    image.src = imageUrl;
+    image.alt = "AI-generated illustration";
+    const download = document.createElement("a");
+    download.href = imageUrl;
+    download.download = "hathes-image.svg";
+    download.textContent = "Download image";
+    figure.append(image, download);
+    content.append(figure);
+  }
 
   if (role === "user" && wordCode) {
     const code = document.createElement("div");
@@ -696,6 +1064,7 @@ function openConversation(conversationId) {
       sources,
       wordCode: item.wordCode,
       wordBreakdown: item.wordBreakdown,
+      imageSvg: item.image_svg,
     });
     if (item.context !== false && ["user", "assistant"].includes(item.role)) {
       history.push({ role: item.role, content: item.content });
@@ -726,6 +1095,80 @@ function showTyping() {
   article.innerHTML = '<div class="message-avatar" aria-hidden="true">H</div><div class="message-content"><div class="message-name">Hathes</div><div class="typing-dots" role="status" aria-label="Hathes is thinking"><span></span><span></span><span></span></div></div>';
   messageList.append(article);
   article.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function appendFormattedMessageText(message, text) {
+  const fencedCode = /```([^\n`]*)\r?\n([\s\S]*?)(?:```|$)/g;
+  let offset = 0;
+  let match;
+
+  while ((match = fencedCode.exec(text))) {
+    if (match.index > offset) {
+      message.append(document.createTextNode(text.slice(offset, match.index)));
+    }
+
+    const source = match[2].replace(/\r?\n$/, "");
+    const [languageName, ...metadata] = match[1].trim().split(/\s+/).filter(Boolean);
+    const languageLabel = languageName || "Code";
+    const filenameMetadata = metadata.find((item) =>
+      /(?:\.[A-Za-z0-9]+$)|(?:^(?:filename|title)=)/i.test(item),
+    );
+    const filename = filenameMetadata
+      ? filenameMetadata
+        .replace(/^(?:filename|title)=/i, "")
+        .replace(/^["']|["']$/g, "")
+      : CODE_FILENAME_BY_LANGUAGE[languageLabel.toLowerCase()] || "code.txt";
+    const block = document.createElement("section");
+    block.className = "code-block";
+    const header = document.createElement("div");
+    header.className = "code-block-header";
+    const language = document.createElement("span");
+    language.className = "code-block-language";
+    language.textContent = languageLabel;
+    const filenameLabel = document.createElement("span");
+    filenameLabel.className = "code-block-filename";
+    filenameLabel.textContent = filename;
+    const copyButton = document.createElement("button");
+    copyButton.className = "copy-code";
+    copyButton.type = "button";
+    copyButton.textContent = "Copy";
+    const copyStatus = document.createElement("span");
+    copyStatus.className = "copy-code-status";
+    copyStatus.setAttribute("role", "status");
+    copyStatus.setAttribute("aria-live", "polite");
+    copyButton.addEventListener("click", async () => {
+      if (!navigator.clipboard?.writeText) {
+        copyStatus.textContent = "Clipboard access is unavailable in this browser.";
+        return;
+      }
+
+      copyButton.disabled = true;
+      try {
+        await navigator.clipboard.writeText(source);
+        copyButton.textContent = "Copied";
+        copyStatus.textContent = "Code copied to clipboard.";
+      } catch (error) {
+        copyStatus.textContent = error instanceof Error
+          ? `Could not copy code: ${error.message}`
+          : "Could not copy code.";
+      } finally {
+        copyButton.disabled = false;
+      }
+    });
+
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    code.textContent = source;
+    pre.append(code);
+    header.append(language, filenameLabel, copyButton, copyStatus);
+    block.append(header, pre);
+    message.append(block);
+    offset = fencedCode.lastIndex;
+  }
+
+  if (offset < text.length) {
+    message.append(document.createTextNode(text.slice(offset)));
+  }
 }
 
 function setBusy(busy) {
@@ -818,10 +1261,11 @@ async function sendMessage(rawMessage) {
     appendMessage("assistant", result.answer, {
       general: result.general,
       sources: result.sources,
+      imageSvg: result.image_svg,
     });
     const sources = Array.isArray(result.sources) ? result.sources : [];
     updateFileStatus(sources);
-    speakAnswer(result.answer);
+    if (!result.answer.includes("```")) speakAnswer(result.answer);
     if (result.word_code) {
       userTurn.wordCode = result.word_code;
       userTurn.wordBreakdown = result.word_breakdown;
@@ -832,12 +1276,16 @@ async function sendMessage(rawMessage) {
       if (result.word_breakdown) code.title = result.word_breakdown;
       userMessage.querySelector(".message-content")?.append(code);
     }
-    persistMessage({
+    const assistantMessage = {
       role: "assistant",
       content: result.answer,
       general: result.general,
       sources,
-    });
+    };
+    if (typeof result.image_svg === "string") {
+      assistantMessage.image_svg = result.image_svg;
+    }
+    persistMessage(assistantMessage);
     history.push({ role: "assistant", content: result.answer });
     if (result.warning) {
       errorBanner.textContent = result.warning;
@@ -891,7 +1339,22 @@ form.addEventListener("submit", (event) => {
   sendMessage(input.value);
 });
 
+stopSpeakingButton.addEventListener("click", stopSpeaking);
 authForm.addEventListener("submit", submitAuthentication);
+adminDashboardButton.addEventListener("click", openAdminDashboard);
+adminDashboardBack.addEventListener("click", () => {
+  if (!adminDashboard.hidden) openAdminDashboard();
+});
+adminInviteForm.addEventListener("submit", submitAdminInvitation);
+authSwitchButton.addEventListener("click", () => {
+  openAuthentication(authSwitchButton.dataset.authMode || "login");
+});
+landingAuthButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    openAuthentication(button.dataset.authMode || "login");
+  });
+});
+authBackButton.addEventListener("click", () => showLanding());
 logoutButtons.forEach((button) => button.addEventListener("click", signOut));
 
 input.addEventListener("input", () => {

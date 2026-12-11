@@ -4,12 +4,125 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f7f8fc">
+    <meta name="description" content="Meet Hathes, an AI workspace for questions, documents, ideas, and code.">
     <title>Hathes — your thoughtful AI</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
   </head>
   <body>
-    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+    <main class="landing-page" id="landing-page">
+      <header class="landing-header">
+        <a class="brand landing-brand" href="/" aria-label="Hathes home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path d="M11 10v20M29 10v20M11 20h18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+              <circle cx="29" cy="10" r="3" fill="#A8F0D1"/>
+            </svg>
+          </span>
+          <span class="brand-name">hathes<span>.</span></span>
+        </a>
+        <nav class="landing-nav" aria-label="Main navigation">
+          <a href="#features">Features</a>
+          <a href="#about">About Hathes</a>
+        </nav>
+        <div class="landing-actions">
+          <button class="landing-auth-button landing-signin" data-auth-mode="login" type="button">Sign in</button>
+          <button class="landing-auth-button landing-signup" data-auth-mode="signup" type="button">Sign up</button>
+        </div>
+      </header>
+
+      <section class="landing-hero" aria-labelledby="landing-title">
+        <div class="landing-hero-copy">
+          <div class="landing-eyebrow"><span></span> YOUR AI WORKSPACE</div>
+          <h1 id="landing-title">A little more clarity, <span>every day.</span></h1>
+          <p>Meet Hathes, an AI workspace for questions, documents, ideas, and code. Ask in your own words and turn a thought into a useful next step.</p>
+          <div class="landing-hero-actions">
+            <button class="landing-auth-button landing-signup" data-auth-mode="signup" type="button">
+              Get started
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <a class="landing-secondary-link" href="#features">See what Hathes can do</a>
+          </div>
+          <p class="landing-note">Ask a question. Bring a file. Build an idea.</p>
+        </div>
+
+        <div class="landing-preview" aria-label="Example Hathes conversation">
+          <div class="preview-topbar">
+            <div class="preview-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <span>AN EXAMPLE CONVERSATION</span>
+          </div>
+          <div class="preview-content">
+            <div class="preview-user"><span class="preview-avatar">Y</span><p>Can you help me turn an idea into a plan?</p></div>
+            <div class="preview-answer">
+              <span class="preview-avatar preview-hathes">H</span>
+              <div>
+                <strong>Absolutely. Let's make it manageable.</strong>
+                <p>Start with the goal, break it into a few small steps, and adjust as you learn.</p>
+                <div class="preview-tags"><span>Questions</span><span>Files</span><span>Code</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="preview-composer"><span>Ask Hathes anything...</span><span class="preview-send" aria-hidden="true">↗</span></div>
+        </div>
+      </section>
+
+      <section class="landing-features" id="features" aria-labelledby="features-title">
+        <div class="landing-section-heading">
+          <div class="landing-eyebrow">MADE FOR THE WAY YOU THINK</div>
+          <h2 id="features-title">One place to explore, learn, and make.</h2>
+          <p>Start with a question and keep going wherever your curiosity takes you.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <span class="feature-icon feature-icon-purple" aria-hidden="true">?</span>
+            <h3>Ask and explore</h3>
+            <p>Get help thinking through a question, learning a topic, or finding a useful next step.</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-icon feature-icon-mint" aria-hidden="true">↗</span>
+            <h3>Bring your files</h3>
+            <p>Add supported documents and spreadsheets, then ask Hathes to help you understand them.</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-icon feature-icon-peach" aria-hidden="true">&lt;/&gt;</span>
+            <h3>Create with code</h3>
+            <p>Ask for code or a simple game. Copy code blocks and see a suggested filename for each one.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="landing-about" id="about" aria-labelledby="about-title">
+        <div class="about-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <path d="M11 10v20M29 10v20M11 20h18" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="29" cy="10" r="3" fill="#A8F0D1"/>
+          </svg>
+        </div>
+        <div>
+          <div class="landing-eyebrow">A THOUGHTFUL PLACE TO BEGIN</div>
+          <h2 id="about-title">Your ideas deserve room to grow.</h2>
+          <p>Hathes brings an AI assistant, file-based questions, and code creation together in one straightforward workspace. Start a conversation and shape the answer as you go.</p>
+        </div>
+        <button class="landing-auth-button landing-signup" data-auth-mode="signup" type="button">Start with Hathes</button>
+      </section>
+
+      <div class="landing-notice" id="landing-notice" role="alert" hidden></div>
+      <footer class="landing-footer">
+        <a class="brand landing-brand" href="/" aria-label="Hathes home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path d="M11 10v20M29 10v20M11 20h18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+              <circle cx="29" cy="10" r="3" fill="#A8F0D1"/>
+            </svg>
+          </span>
+          <span class="brand-name">hathes<span>.</span></span>
+        </a>
+        <span>Your space to ask, learn, and create.</span>
+        <button class="landing-footer-signin" data-auth-mode="login" type="button">Sign in</button>
+      </footer>
+    </main>
+
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title" hidden>
       <div class="auth-card">
         <a class="brand auth-brand" href="/" aria-label="Hathes home">
           <span class="brand-mark" aria-hidden="true">
@@ -25,14 +138,24 @@
           <div class="auth-eyebrow">YOUR PRIVATE SPACE</div>
           <h1 id="auth-title">Welcome back</h1>
           <p class="auth-copy" id="auth-copy"></p>
-          <label for="auth-username">Name or email</label>
+          <label id="auth-username-label" for="auth-username">Name or email</label>
           <input id="auth-username" name="username" type="text" maxlength="254" autocomplete="username" required>
+          <div class="auth-invitation-fields" id="auth-invitation-fields" hidden>
+            <label for="auth-email">Invited email address</label>
+            <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email">
+            <div class="auth-invitation-code-field" id="auth-invitation-code-field">
+              <label for="auth-invitation-code">Invitation code</label>
+              <input id="auth-invitation-code" name="invitation_code" type="text" maxlength="128" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
           <label for="auth-password">Password</label>
           <input id="auth-password" name="password" type="password" maxlength="1024" autocomplete="current-password" required>
           <p class="auth-error" id="auth-error" role="alert" hidden></p>
           <button class="auth-submit" id="auth-submit" type="submit">Sign in</button>
           <p class="auth-footnote">Your chats and account stay in this app’s local database. We can’t reset your password, so keep it safe.</p>
+          <button class="auth-switch" id="auth-switch" type="button">New to Hathes? Create an account</button>
         </form>
+        <button class="auth-back" id="auth-back" type="button">Back to home</button>
       </div>
     </section>
 
@@ -85,6 +208,7 @@
         <header class="topbar">
           <div class="mobile-brand"><span class="brand-mark"><svg viewBox="0 0 40 40" fill="none"><path d="M11 10v20M29 10v20M11 20h18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="29" cy="10" r="3" fill="#A8F0D1"/></svg></span>hathes<span>.</span></div>
           <div class="model-badge"><span class="status-dot"></span><span>Local AI</span><span class="badge-divider"></span><span class="model-name">Local model</span></div>
+          <button class="admin-dashboard-button" id="admin-dashboard-button" type="button" hidden>Admin dashboard</button>
           <button class="icon-button mobile-history" id="mobile-history" aria-label="Show recent conversations" type="button">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </button>
@@ -94,6 +218,54 @@
           <button class="mobile-signout" id="mobile-logout" type="button">Sign out</button>
         </header>
 
+        <section class="admin-dashboard" id="admin-dashboard" aria-labelledby="admin-dashboard-title" hidden>
+          <div class="admin-dashboard-heading">
+            <div>
+              <div class="landing-eyebrow">SITE MANAGEMENT</div>
+              <h1 id="admin-dashboard-title">Admin dashboard</h1>
+              <p>Invite people and get an overview of visits to your website.</p>
+            </div>
+            <button class="admin-secondary-button" id="admin-dashboard-back" type="button">Back to chats</button>
+          </div>
+          <p class="admin-dashboard-error" id="admin-dashboard-error" role="alert" hidden></p>
+          <div class="admin-metrics" aria-label="Website activity">
+            <article><span>Total visitors</span><strong id="metric-visitors">—</strong></article>
+            <article><span>Visitors today</span><strong id="metric-visitors-today">—</strong></article>
+            <article><span>Total page views</span><strong id="metric-page-views">—</strong></article>
+            <article><span>Page views today</span><strong id="metric-page-views-today">—</strong></article>
+            <article><span>Accounts</span><strong id="metric-accounts">—</strong></article>
+          </div>
+          <section class="admin-section" aria-labelledby="admin-members-title">
+            <div class="admin-section-heading">
+              <div>
+                <h2 id="admin-members-title">People and admin access</h2>
+                <p>Members do not see this dashboard unless you grant them administrator access.</p>
+              </div>
+            </div>
+            <p class="admin-member-status" id="admin-member-status" role="status" hidden></p>
+            <p class="admin-dashboard-error" id="admin-member-error" role="alert" hidden></p>
+            <div class="admin-member-list" id="admin-member-list"></div>
+          </section>
+          <section class="admin-section" aria-labelledby="invite-people-title">
+            <div class="admin-section-heading">
+              <div>
+                <h2 id="invite-people-title">Invite people</h2>
+                <p>Add an email address, then share the private invitation link with that person.</p>
+              </div>
+            </div>
+            <form class="admin-invite-form" id="admin-invite-form">
+              <label class="sr-only" for="admin-invite-email">Email address to invite</label>
+              <input id="admin-invite-email" type="email" maxlength="254" placeholder="person@example.com" required>
+              <button class="admin-primary-button" type="submit">Create invite</button>
+            </form>
+            <p class="admin-invite-result" id="admin-invite-result" role="status" hidden></p>
+            <p class="admin-dashboard-error" id="admin-invite-error" role="alert" hidden></p>
+            <div class="admin-invitation-list" id="admin-invitation-list"></div>
+          </section>
+          <p class="admin-privacy-note">Visitor counts use an anonymous browser cookie; Hathes does not store visitor IP addresses. Website code changes are made in the project and deployed, not edited from this dashboard.</p>
+        </section>
+
+        <div class="chat-workspace" id="chat-workspace">
         <section class="conversation" id="conversation" aria-live="polite">
           <div class="welcome" id="welcome">
             <div class="welcome-orb" aria-hidden="true">
@@ -137,6 +309,10 @@
                     <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="6.25" y="2.25" width="5.5" height="9" rx="2.75" stroke="currentColor" stroke-width="1.4"/><path d="M3.75 8.5a5.25 5.25 0 0 0 10.5 0M9 13.75v2M6.5 15.75h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
                     <span>Speak</span>
                   </button>
+                  <button class="stop-speaking" id="stop-speaking" type="button" aria-label="Stop spoken answer" title="Stop spoken answer" hidden>
+                    <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="4" y="4" width="10" height="10" rx="2" fill="currentColor"/></svg>
+                    <span>Stop speaking</span>
+                  </button>
                   <button class="attach-files" id="attach-files" type="button" aria-label="Add documents or spreadsheets">
                     <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="m6.6 9.5 4.7-4.7a2.1 2.1 0 0 1 3 3l-6.8 6.8a3.3 3.3 0 0 1-4.7-4.7l6.6-6.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     <span>Add files</span>
@@ -154,6 +330,7 @@
             <p class="fine-print">Hathes can make mistakes. Check important information with its sources.</p>
           </div>
         </footer>
+        </div>
       </main>
     </div>
     <dialog class="history-dialog" id="history-dialog" aria-labelledby="history-dialog-title">

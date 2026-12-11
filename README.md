@@ -98,23 +98,42 @@ browser support and may be processed by that browser's recognition service.
 If voice typing is unavailable in the VS Code preview, open the app in Chrome
 or Edge, allow microphone access, and ensure the browser can connect to its
 speech-recognition service. After each answer, the app shows which uploaded
-files were cited. On the first visit, create the app's single local account;
-later visits stay signed in until two days without activity. After that,
-sign in again to see all saved conversations. Chats and the password hash are
-stored in a local SQLite database, with the password hashed and session cookie
-kept HttpOnly. Choose any non-empty password up to 1,024 characters; there is
-no minimum-length or complexity requirement. There is no password-reset flow,
-so keep the password safe.
-This single-account setup is for a private local app, not for sharing a public
-site with separate users. Web search is always enabled for multi-word
+files were cited. Requests to create code or a game are sent directly to the
+local model rather than web search; generated code blocks show a filename and
+include a **Copy** button. Review and test generated code before running it
+because the model can make mistakes. To create a vector image, explicitly ask
+for one, such as “Create an image of a red car”; game and code requests alone
+do not create images. Generated images appear in the conversation and can be
+downloaded as SVG files. Image detail depends on the configured local model.
+The first account becomes the site
+administrator; on an existing database, the oldest account is promoted during
+migration. Other people can join only with an invitation email and one-time
+code created in the administrator dashboard. The code is shown once, so share
+it privately; Hathes does not send email or verify mailbox ownership. The
+dashboard shows approximate visitor and page-view counts using an anonymous
+browser cookie and does not store visitor IP addresses. Each account has
+private conversations and uploads; files placed directly in `knowledge/` are
+shared. Sign in again to see saved conversations. Passwords are hashed in the
+local SQLite database, and session cookies are HttpOnly. Choose any non-empty
+password up to 1,024 characters; there is no minimum-length or complexity
+requirement and no password-reset flow. The dashboard manages invitations and
+traffic; change website code in the project and redeploy rather than editing
+server code through the browser.
+Web search is always enabled for multi-word
 questions in the browser app, and those questions are sent to Bing. The app
 displays this in the composer; there is no toggle.
 
-The database defaults to `knowledge/.hathes.sqlite3`. To place it on another
-persistent location, set `HATHES_DATABASE` or pass `--database`. To choose a
-port, knowledge folder, model, or Ollama URL, pass `--port`,
-`--knowledge-dir`, `--ollama-model`, or `--ollama-url`. The server binds to
-`127.0.0.1` by default, keeping the app on this machine.
+All accounts and their private chat histories are stored in one SQLite
+database. Chats are retained across restarts without a conversation-count or
+message-count limit; each saved conversation is limited to 4 million
+characters of serialized message data. The database defaults to
+`knowledge/.hathes.sqlite3`. To place it on another persistent location, set
+`HATHES_DATABASE` or pass `--database`. Render is configured to store it at
+`/var/data/knowledge/.hathes.sqlite3` on its persistent disk. Back up this
+database file regularly to protect chat history. To choose a port, knowledge
+folder, model, or Ollama URL, pass `--port`, `--knowledge-dir`,
+`--ollama-model`, or `--ollama-url`. The server binds to `127.0.0.1` by
+default, keeping the app on this machine.
 
 ### Deploy to Render
 
@@ -134,10 +153,10 @@ Ollama server to the public internet. `OLLAMA_MODEL` defaults to
 setting environment variables, redeploy the service.
 
 The Render web service needs outbound internet access for model requests,
-Bing search, and dictionary lookups. Uploaded files and the local account/chat
-database are stored on the Blueprint's persistent disk under
-`/var/data/knowledge`. The app currently supports one shared local account, so
-do not expose it as a multi-user public service.
+Bing search, and dictionary lookups. Account/chat data and uploaded files are
+stored on the Blueprint's persistent disk under `/var/data`. Each account has
+private conversations and uploads; files placed directly in the shared
+`/var/data/knowledge` folder are available to all accounts.
 
 The RAG assistant retrieves evidence from your supported local documents and
 Bing search, then asks a local Ollama language model to write a conversational
@@ -166,10 +185,10 @@ python model.py chat --local-only
 
 In local-only mode, if none of your files match a question, Ollama answers
 from its built-in model knowledge and labels the response as unsourced. Add
-your own `.txt`, `.md`, `.csv`, `.xlsx`, `.pdf`, and `.docx` files to
-`knowledge/`, or add them with the app's **Add files** button. Uploaded files
-are saved under `knowledge/uploads/`, stay on this computer, and are included
-in local search. CSV and Excel files are indexed with row data and computed
+shared `.txt`, `.md`, `.csv`, `.xlsx`, `.pdf`, and `.docx` files to
+`knowledge/`, or add private files with the app's **Add files** button.
+Uploaded files are stored separately for each account and included in that
+account's local search. CSV and Excel files are indexed with row data and computed
 column statistics such as minimum, maximum, average, median, and missing-value
 counts. Ask questions about your tables in the chat to get a readable summary
 grounded in those calculations. Files must be under 8 MB each; spreadsheets

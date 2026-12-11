@@ -2,15 +2,6 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Hathes: Start editor preview",
-			"dependsOn": [
-				"Hathes: Start Ollama",
-				"Hathes: Start app"
-			],
-			"dependsOrder": "parallel",
-			"problemMatcher": []
-		},
-		{
 			"label": "Hathes: Start Ollama",
 			"type": "shell",
 			"command": "ollama",
@@ -18,22 +9,10 @@
 				"serve"
 			],
 			"isBackground": true,
-			"problemMatcher": {
-				"owner": "hathes-ollama",
-				"pattern": [
-					{
-						"regexp": "^$"
-					}
-				],
-				"background": {
-					"activeOnStart": true,
-					"beginsPattern": ".*",
-					"endsPattern": "Listening on .*:11434"
-				}
-			}
+			"problemMatcher": []
 		},
 		{
-			"label": "Hathes: Start app",
+			"label": "Hathes: Start editor preview",
 			"type": "shell",
 			"command": "python",
 			"args": [
@@ -45,19 +24,7 @@
 				}
 			},
 			"isBackground": true,
-			"problemMatcher": {
-				"owner": "hathes-app",
-				"pattern": [
-					{
-						"regexp": "^$"
-					}
-				],
-				"background": {
-					"activeOnStart": true,
-					"beginsPattern": ".*",
-					"endsPattern": "Hathes is ready at "
-				}
-			}
+			"problemMatcher": []
 		}
 	]
 }

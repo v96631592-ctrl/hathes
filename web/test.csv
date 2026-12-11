@@ -1,0 +1,9 @@
+date,product,category,units_sold,unit_price_usd,region
+2026-01-05,Notebook,Stationery,24,3.50,North
+2026-01-12,Desk Lamp,Home,8,24.99,West
+2026-01-19,Water Bottle,Outdoors,15,12.00,East
+2026-02-02,Notebook,Stationery,31,3.50,South
+2026-02-09,Desk Lamp,Home,6,24.99,North
+2026-02-16,Backpack,Outdoors,11,39.95,West
+2026-03-03,Water Bottle,Outdoors,19,12.00,South
+2026-03-10,Backpack,Outdoors,7,39.95,East

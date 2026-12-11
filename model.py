@@ -378,7 +378,12 @@ class OllamaAnswerer:
         passages: Sequence[RetrievedPassage],
         web_results: Sequence[WebResult],
         history: Sequence[dict[str, str]] = (),
+        *,
+        mode: str = "chat",
     ) -> tuple[str, list[str]]:
+        if mode not in {"chat", "code", "image"}:
+            raise ValueError("Answer mode must be 'chat', 'code', or 'image'.")
+
         evidence_by_source: dict[str, list[str]] = {}
         question_numbers = set(re.findall(r"\d+", question))
 
@@ -421,7 +426,19 @@ class OllamaAnswerer:
             "that the underlying model creator made Hathes; distinguish the "
             "Hathes app from its language model."
         )
-        if evidence:
+        if mode == "image":
+            system_content = (
+                identity
+                + "\n\nYou are a vector illustrator. Create a clear, attractive "
+                "picture that follows the user's description. Return one complete "
+                "SVG document only, optionally inside one svg code fence. Use a "
+                "1024 by 1024 viewBox and at most 12 SVG elements. Use simple "
+                "shapes and solid fills; keep the SVG under 2,000 characters and "
+                "always include the closing svg tag. Never repeat elements. Do "
+                "not include scripts, event handlers, style attributes, CSS, "
+                "links, external resources, or explanations."
+            )
+        elif evidence:
             system_content = (
                 identity
                 + "\n\nAnswer the user's question using only the retrieved "
@@ -449,13 +466,28 @@ class OllamaAnswerer:
                 "uncertainty and do not claim that your answer came from a file "
                 "or web search."
             )
+        if mode == "code":
+            system_content += (
+                "\n\nThe user is asking for code. Treat requests to create "
+                "games, programs, scripts, apps, APIs, or websites as normal "
+                "programming tasks; provide code instead of search results or "
+                "a generic refusal. Follow the language and platform the user "
+                "requests. Return complete code in a fenced block for each "
+                "file. Put the language and filename after the opening fence, "
+                "for example ```python main.py. Keep explanations brief. If "
+                "the user does not specify a language for a browser game, "
+                "provide one self-contained HTML file with inline CSS and "
+                "JavaScript. Do not claim the code was tested or is error-free "
+                "unless it was actually run."
+            )
         messages: list[dict[str, str]] = [
             {
                 "role": "system",
                 "content": system_content,
             }
         ]
-        messages.extend(history[-8:])
+        if mode != "image":
+            messages.extend(history[-4:] if mode == "code" else history[-8:])
         messages.append({"role": "user", "content": question})
         headers = {"Content-Type": "application/json"}
         if self.api_key:
@@ -467,7 +499,17 @@ class OllamaAnswerer:
                     "model": self.model,
                     "messages": messages,
                     "stream": False,
-                    "options": {"num_ctx": 2048, "temperature": 0.2},
+                    "options": {
+                        "num_ctx": 4096 if mode == "code" else 2048,
+                        "temperature": 0.6 if mode == "image" else 0.2,
+                        **(
+                            {"num_predict": 1024}
+                            if mode == "code"
+                            else {"num_predict": 512}
+                            if mode == "image"
+                            else {}
+                        ),
+                    },
                 }
             ).encode("utf-8"),
             headers=headers,
@@ -489,6 +531,12 @@ class OllamaAnswerer:
                 message = f"{message}: {details}"
             raise RuntimeError(message) from error
         except (URLError, TimeoutError) as error:
+            reason = error.reason if isinstance(error, URLError) else error
+            if isinstance(reason, TimeoutError):
+                raise RuntimeError(
+                    f"Ollama did not finish within {self.timeout:g} seconds. "
+                    "Try a shorter request or a smaller code example."
+                ) from error
             raise RuntimeError(
                 "Ollama is not responding. Install it from https://ollama.com, "
                 "start it with `ollama serve`, then download the model with "
